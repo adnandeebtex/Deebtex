@@ -157,8 +157,7 @@ function stickerHtml(p: Pack, rs: Roll[], proj: Project) {
  <div><div class="k">METERS · الأمتار</div><div class="m">${fmtM(r.meters)}<small> m</small></div></div>
 </div>`
   } else {
-    const f = Math.min(1, 6 / rs.length)      // shrink text when many pieces
-    mid = `<table class="it" style="font-size:${(2.15 * f).toFixed(2)}mm"><tr><th>DESIGN</th><th>CODE</th><th>COL</th><th>BATCH</th><th class="r">M</th></tr>
+    mid = `<table class="it"><tr><th>DESIGN</th><th>CODE</th><th>COL</th><th>BATCH</th><th class="r">M</th></tr>
 ${rs.map(r => `<tr><td dir="auto">${esc(r.design)}</td><td>${esc(r.code)}</td><td>${esc(r.color)}</td><td>${esc(r.batch)}</td><td class="r">${fmtM(r.meters)}</td></tr>`).join("")}
 <tr class="tot"><td colspan="4">TOTAL · الإجمالي</td><td class="r">${fmtM(sumM(rs))}&nbsp;m</td></tr></table>`
   }
@@ -169,33 +168,64 @@ ${rs.map(r => `<tr><td dir="auto">${esc(r.design)}</td><td>${esc(r.code)}</td><t
 <div class="made">MADE IN EGYPT · صنع في مصر</div>
 <div class="web">www.deebtex.com</div></div>`
 }
+// Grows the sticker text to fill the empty space above the barcode, and shrinks it
+// when there is a lot of text (long names, many pieces in a mixed pack).
+const STICKER_FIT = `<script>
+(function(){
+  function fits(l){
+    var sp=l.querySelector('.sp'), t=l.querySelector('table.it');
+    var wide = t && t.getBoundingClientRect().right > l.getBoundingClientRect().right - 2;
+    return !wide && l.scrollWidth<=l.clientWidth+1 && l.scrollHeight<=l.clientHeight+1 && (!sp || sp.getBoundingClientRect().height>=3);
+  }
+  function cut(l){
+    var els=l.querySelectorAll('.big,.v,.it td');
+    for(var i=0;i<els.length;i++){ if(els[i].scrollWidth>els[i].clientWidth+1) return true }
+    return false;
+  }
+  function fit(l){
+    var s, ok=0.5;
+    for(s=1.8; s>=0.5; s-=0.05){
+      l.style.setProperty('--fs', s.toFixed(2));
+      if(fits(l) && (s<=1 || !cut(l))){ ok=s; break }
+    }
+    l.style.setProperty('--fs', ok.toFixed(2));
+  }
+  function run(){ var ls=document.querySelectorAll('.lbl'); for(var i=0;i<ls.length;i++) fit(ls[i]) }
+  run();
+  window.addEventListener('load', run);
+  if(document.fonts && document.fonts.ready) document.fonts.ready.then(run);
+})();
+</script>`
+
 function stickerCss(w: number, h: number) {
   const u = Math.min(w / 50, h / 100)     // designed at 50 × 100 mm, scales to other sizes
   const mm = (n: number) => `${(n * u).toFixed(2)}mm`
+  const fs = (n: number) => `calc(var(--fs, 1) * ${(n * u).toFixed(2)}mm)`   // text that grows to fill the space
   return `
 @page{size:${w}mm ${h}mm;margin:0}
 body{background:#e9e9ef}
 .wrap{display:flex;flex-wrap:wrap;gap:8mm;justify-content:center;padding:66px 8mm 8mm}
 .lbl{width:${w}mm;height:${h}mm;background:#fff;padding:${mm(3)} ${mm(3)} ${mm(2.2)};display:flex;flex-direction:column;overflow:hidden;box-shadow:0 2px 10px rgba(0,0,0,.15)}
 @media print{body{background:#fff}.wrap{display:block;padding:0}.lbl{box-shadow:none;page-break-after:always;break-after:page}}
-.k{font-size:${mm(1.75)};font-weight:700;letter-spacing:.15mm;text-transform:uppercase}
+.k{font-size:${fs(1.75)};font-weight:700;letter-spacing:.15mm;text-transform:uppercase}
+.pack .k{font-size:${mm(1.75)}}
 .logo{display:block;width:${mm(34)};margin:0 auto ${mm(2)}}
 .pack{border:${mm(.55)} solid #000;border-radius:${mm(1.4)};text-align:center;padding:${mm(1)} 0 ${mm(1.2)}}
 .pack .n{font-size:${mm(11)};font-weight:900;line-height:1}
 .pack .mx{font-size:${mm(1.9)};font-weight:700;margin-top:${mm(.5)}}
-.f{margin-top:${mm(1.8)}}
-.big{font-size:${mm(5.4)};font-weight:800;line-height:1.1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.v{font-size:${mm(3.6)};font-weight:800;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:${mm(1.6)} ${mm(2)};margin-top:${mm(1.8)};padding-top:${mm(1.6)};border-top:${mm(.3)} solid #000}
-.m{font-size:${mm(7)};font-weight:900;line-height:1}.m small{font-size:${mm(3)}}
-.cu{font-size:${mm(2.7)};font-weight:700;line-height:1.2}
+.f{margin-top:${fs(1.8)}}
+.big{font-size:${fs(5.4)};font-weight:800;line-height:1.1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.v{font-size:${fs(3.6)};font-weight:800;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:${fs(1.6)} ${mm(2)};margin-top:${fs(1.8)};padding-top:${fs(1.6)};border-top:${mm(.3)} solid #000}
+.m{font-size:${fs(7)};font-weight:900;line-height:1;white-space:nowrap}.m small{font-size:${fs(3)}}
+.cu{font-size:${fs(2.7)};font-weight:700;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .sp{flex:1}
 .bc{height:${mm(11)};margin-top:${mm(1.5)}}
 .code{text-align:center;font:700 ${mm(2.3)} 'Courier New',monospace;letter-spacing:${mm(.6)};margin-top:${mm(.4)}}
 .made{margin-top:${mm(1.2)};background:#000;color:#fff;text-align:center;font-size:${mm(2.15)};font-weight:700;letter-spacing:.2mm;padding:${mm(.8)} 0;border-radius:${mm(.6)};-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .web{text-align:center;font-size:${mm(2.5)};font-weight:700;margin-top:${mm(.9)};letter-spacing:.15mm}
-table.it{width:100%;border-collapse:collapse;margin-top:${mm(1.8)};table-layout:auto}
-.it th{font-size:${mm(1.55)};text-align:left;border-bottom:${mm(.35)} solid #000;padding:${mm(.5)} ${mm(.3)};font-weight:800}
+table.it{width:100%;border-collapse:collapse;margin-top:${fs(1.8)};table-layout:auto;font-size:${fs(2.15)}}
+.it th{font-size:${fs(1.55)};text-align:left;border-bottom:${mm(.35)} solid #000;padding:${mm(.5)} ${mm(.3)};font-weight:800}
 .it td{padding:.6em .25em;border-bottom:${mm(.15)} solid #999;font-weight:600;white-space:nowrap;max-width:${mm(16)};overflow:hidden;text-overflow:ellipsis}
 .it .r{text-align:right}
 .it tr.tot td{max-width:none;border-top:${mm(.45)} solid #000;border-bottom:none;font-weight:900;font-size:1.3em;padding-top:.5em}
@@ -450,7 +480,7 @@ export default function RollsView({ db, textiles = [], families = [], saveEnglis
     }
     setPacks(p => p.map(x => ready.find(r => r.id === x.id) ?? x))
     writeTo(w, printPage(`Stickers — ${project.name} (${ready.length})`,
-      ready.map(k => stickerHtml(k, rollsOf(k), project)).join(""), stickerCss(lblW, lblH)))
+      ready.map(k => stickerHtml(k, rollsOf(k), project)).join("") + STICKER_FIT, stickerCss(lblW, lblH)))
   })
 
   // ── SHIPMENTS ──
