@@ -2458,14 +2458,13 @@ function App({ onLogout }: { session: Session; onLogout: () => void }) {
   // ── English design name per base code (packing system) ─────
   async function saveFamilyEnglishName(base: string, arabicName: string, nameEn: string): Promise<boolean> {
     const exists = textileFamilies.find(f => f.base_code === base)
-    const headers = {"apikey":SUPABASE_KEY,"Authorization":`Bearer ${SUPABASE_KEY}`,"Content-Type":"application/json"}
-    const res = exists
-      ? await fetch(`${SUPABASE_URL}/rest/v1/textile_families?base_code=eq.${encodeURIComponent(base)}`,
-          { method:"PATCH", headers, body:JSON.stringify({name_en:nameEn}) })
-      : await fetch(`${SUPABASE_URL}/rest/v1/textile_families`,
-          { method:"POST", headers:{...headers,"Prefer":"resolution=merge-duplicates"},
-            body:JSON.stringify({base_code:base,name:arabicName,production_code:"",name_en:nameEn}) })
-    if (!res.ok) return false
+    // Uses the logged-in client (not the public key), so it keeps working when tables are login-only
+    const { error } = exists
+      ? await db.from("textile_families").update({ name_en: nameEn }).eq("base_code", base)
+      : await db.from("textile_families").upsert(
+          { base_code: base, name: arabicName, production_code: "", name_en: nameEn },
+          { onConflict: "base_code" })
+    if (error) return false
     setTextileFamilies(p => exists
       ? p.map(f => f.base_code === base ? { ...f, name_en: nameEn } : f)
       : [...p, { base_code:base, name:arabicName, production_code:"", name_en:nameEn }].sort((a,b)=>a.base_code.localeCompare(b.base_code)))
@@ -4968,11 +4967,7 @@ tr:hover td{background:#F3F2FD}
                         production_code:newFam.production_code.trim(),
                         name_en:(newFam.name_en??"").trim(),
                       }
-                      await fetch(`${SUPABASE_URL}/rest/v1/textile_families`,{
-                        method:"POST",
-                        headers:{"apikey":SUPABASE_KEY,"Authorization":`Bearer ${SUPABASE_KEY}`,"Content-Type":"application/json","Prefer":"resolution=merge-duplicates"},
-                        body:JSON.stringify(fam)
-                      })
+                      await db.from("textile_families").upsert(fam, { onConflict: "base_code" })
                       setTextileFamilies(p=>[...p.filter(f=>f.base_code!==fam.base_code),fam].sort((a,b)=>a.base_code.localeCompare(b.base_code)))
                       setNewFam({base_code:"",name:"",production_code:""})
                     }}>+ Add</button>
@@ -5014,11 +5009,9 @@ tr:hover td{background:#F3F2FD}
                                     <div style={{display:"flex",gap:6}}>
                                       <button style={{...S.btnPrimary,fontSize:11,padding:"4px 10px"}} onClick={async()=>{
                                         if(!editFam) return
-                                        await fetch(`${SUPABASE_URL}/rest/v1/textile_families?base_code=eq.${editFam.base_code}`,{
-                                          method:"PATCH",
-                                          headers:{"apikey":SUPABASE_KEY,"Authorization":`Bearer ${SUPABASE_KEY}`,"Content-Type":"application/json"},
-                                          body:JSON.stringify({name:editFam.name,production_code:editFam.production_code,name_en:(editFam.name_en??"").trim()})
-                                        })
+                                        await db.from("textile_families")
+                                          .update({name:editFam.name,production_code:editFam.production_code,name_en:(editFam.name_en??"").trim()})
+                                          .eq("base_code", editFam.base_code)
                                         setTextileFamilies(p=>p.map(x=>x.base_code===editFam.base_code?editFam:x))
                                         setEditFam(null)
                                       }}>Save</button>
@@ -5037,10 +5030,7 @@ tr:hover td{background:#F3F2FD}
                                       <button style={S.btnIcon} onClick={()=>setEditFam({...f})}>✏️</button>
                                       <button style={S.btnIcon} onClick={async()=>{
                                         if(!window.confirm(`Delete production code for ${f.base_code}?`)) return
-                                        await fetch(`${SUPABASE_URL}/rest/v1/textile_families?base_code=eq.${f.base_code}`,{
-                                          method:"DELETE",
-                                          headers:{"apikey":SUPABASE_KEY,"Authorization":`Bearer ${SUPABASE_KEY}`}
-                                        })
+                                        await db.from("textile_families").delete().eq("base_code", f.base_code)
                                         setTextileFamilies(p=>p.filter(x=>x.base_code!==f.base_code))
                                       }}>🗑</button>
                                     </div>
