@@ -542,8 +542,16 @@ const PRI: Record<string,number> = { High:3, Normal:2, Low:1 }
 
 // warpKey: the physical warp identity — fabric + color only.
 // Sealing is handled in the scheduler by checking warpClosed directly.
+// Removes invisible characters, turns any run of spaces into one space, and trims the ends,
+// so "روز " and "روز" count as the same colour.
+function cleanText(s: string | undefined | null): string {
+  return String(s ?? "")
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+}
 function warpKey(o: Order) {
-  return `${o.fabricType}||${o.color}`
+  return `${cleanText(o.fabricType)}||${cleanText(o.color)}`
 }
 // key for the warp groups card: warpKey + machine
 function machineWarpKey(o: Order, machineId: number) {
@@ -1728,8 +1736,8 @@ function App({ onLogout }: { session: Session; onLogout: () => void }) {
   async function saveTextile() {
     if (!tCode.trim() || !tFab.trim() || tCats.length === 0) return
     if (editT) {
-      const updated: Textile = { ...editT, code:tCode, name:tName, color:tColor,
-        fabricType:tFab, pattern:tPattern, weave:tWeave, machineCategories:tCats, notes:tNotes,
+      const updated: Textile = { ...editT, code:tCode, name:tName, color:cleanText(tColor),
+        fabricType:cleanText(tFab), pattern:tPattern, weave:tWeave, machineCategories:tCats, notes:tNotes,
         threadRecipe:cleanRecipe(tRecipe) }
       setTextiles(p => p.map(t => t.id===editT.id ? updated : t))
       await dbUpsert("textiles", updated as unknown as Record<string, unknown>)
@@ -1746,8 +1754,8 @@ function App({ onLogout }: { session: Session; onLogout: () => void }) {
       }
       setEditT(null)
     } else {
-      const created: Textile = { id:Date.now(), code:tCode, name:tName, color:tColor,
-        fabricType:tFab, pattern:tPattern, weave:tWeave, machineCategories:tCats, notes:tNotes,
+      const created: Textile = { id:Date.now(), code:tCode, name:tName, color:cleanText(tColor),
+        fabricType:cleanText(tFab), pattern:tPattern, weave:tWeave, machineCategories:tCats, notes:tNotes,
         threadRecipe:cleanRecipe(tRecipe) }
       setTextiles(p => [...p, created])
       await dbUpsert("textiles", created as unknown as Record<string, unknown>)
@@ -1804,7 +1812,7 @@ function App({ onLogout }: { session: Session; onLogout: () => void }) {
       id: editO ? editO.id : Date.now(),
       textileCode: oTextileCode,
       textileName: oTextileName,
-      color:oColor, fabricType:oFabric,
+      color:cleanText(oColor), fabricType:cleanText(oFabric),
       quantity:Number(oQty), deadline:oDl, priority:oPri,
       machineCategories:oCats, warpStatus:editO?.warpStatus??"not-started", notes:oNotes,
       orderNumber: oOrderNum.trim() || undefined,
@@ -1826,7 +1834,7 @@ function App({ onLogout }: { session: Session; onLogout: () => void }) {
       if (!alreadyExists) {
         const newT: Textile = {
           id: Date.now() + 1,
-          code:oTextileCode, name:oTextileName, color:oColor, fabricType:oFabric,
+          code:oTextileCode, name:oTextileName, color:cleanText(oColor), fabricType:cleanText(oFabric),
           pattern:"", weave:"",
           machineCategories:oCats, notes:oNotes, threadRecipe:[],
         }
@@ -4017,7 +4025,7 @@ tr:hover td{background:#F3F2FD}
             // (same as warpKey used by the scheduler)
             const warpGroups: Record<string, Order[]> = {}
             for (const o of machineOrders) {
-              const key = `${o.fabricType}||${o.color}`
+              const key = warpKey(o)
               if (!warpGroups[key]) warpGroups[key] = []
               warpGroups[key].push(o)
             }
