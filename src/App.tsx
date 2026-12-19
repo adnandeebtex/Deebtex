@@ -682,6 +682,41 @@ function buildSchedule(orders: Order[], machines: Machine[]) {
     map[best.id].push(o)
   }
 
+  // ── STEP 3b: keep each warp together on one machine
+  // Step 3 places orders one at a time, so a warp can end up split when its orders allow
+  // different machine types (e.g. one order can't run on Electronic Double). Here, any warp
+  // split across machines is gathered onto the least-loaded machine that EVERY order in it
+  // can use. Orders moved by hand (⚡) and an open running warp keep their machine.
+  {
+    const byWarp: Record<string, { mid: number; o: Order }[]> = {}
+    for (const m of machines) for (const o of map[m.id]) {
+      if (o.warpStatus !== "not-started") continue
+      ;(byWarp[warpKey(o)] ??= []).push({ mid: m.id, o })
+    }
+    for (const [wk, entries] of Object.entries(byWarp)) {
+      if (new Set(entries.map(e => e.mid)).size < 2) continue
+      const shared = (Object.keys(MACHINE_PRIORITY) as MachineCategory[])
+        .filter(c => entries.every(e => e.o.machineCategories.includes(c)))
+      // machines this warp must stay on: hand-moved orders, or an open (not sealed) running warp
+      const anchors = new Set<number>(entries.filter(e => e.o.forcedMachineId !== undefined).map(e => e.mid))
+      for (const m of machines) {
+        if (map[m.id].some(x => x.warpStatus === "on-machine" && !x.warpClosed && warpKey(x) === wk)) anchors.add(m.id)
+      }
+      let candidates = activeMachines.filter(m => shared.includes(m.category))
+      if (anchors.size > 1) continue
+      if (anchors.size === 1) candidates = candidates.filter(m => anchors.has(m.id))
+      if (!candidates.length) continue
+      const mine  = (m: Machine) => entries.filter(e => e.mid === m.id).reduce((s, e) => s + e.o.quantity, 0)
+      const other = (m: Machine) => map[m.id].reduce((s, x) => s + x.quantity, 0) - mine(m)
+      const target = candidates.reduce((b, m) => other(m) < other(b) ? m : b)
+      for (const e of entries) {
+        if (e.mid === target.id || e.o.forcedMachineId !== undefined) continue
+        map[e.mid] = map[e.mid].filter(x => x.id !== e.o.id)
+        map[target.id].push(e.o)
+      }
+    }
+  }
+
   // ── STEP 4: sort each machine's queue
   // on-machine orders first (already running), then not-started grouped by warpKey
   // within each warp group: highest priority first, then earliest deadline
